@@ -85,6 +85,33 @@ export default function JournalPage() {
     } catch {}
   }, []);
 
+  // The sidebar's Journal submenu jumps straight to a tab (#calendar, #review, #notes, #overview, #propfirm, #record, #goal).
+  useEffect(() => {
+    const valid = TABS.map((t) => t.key);
+    const fromHash = () => {
+      const h = window.location.hash.replace('#', '');
+      if (valid.includes(h)) setTab(h);
+    };
+    const fromEvent = (e) => {
+      if (valid.includes(e.detail)) setTab(e.detail);
+    };
+    fromHash();
+    window.addEventListener('hashchange', fromHash);
+    window.addEventListener('tj:journal-tab', fromEvent);
+    return () => {
+      window.removeEventListener('hashchange', fromHash);
+      window.removeEventListener('tj:journal-tab', fromEvent);
+    };
+  }, []);
+
+  function selectTab(key) {
+    setTab(key);
+    try {
+      history.replaceState(null, '', `#${key}`);
+    } catch {}
+    window.dispatchEvent(new CustomEvent('tj:journal-tab', { detail: key }));
+  }
+
   useEffect(() => {
     try {
       localStorage.setItem('tj_account_filter', JSON.stringify(accountFilter));
@@ -313,7 +340,7 @@ export default function JournalPage() {
             {TABS.map((t) => (
               <button
                 key={t.key}
-                onClick={() => setTab(t.key)}
+                onClick={() => selectTab(t.key)}
                 className={`flex-shrink-0 whitespace-nowrap px-4 py-1.5 rounded-xl text-sm font-medium border transition-all duration-300 ease-bouncy ${
                   tab === t.key
                     ? 'bg-gradient-to-br from-indigo-600 to-violet-600 border-transparent text-white shadow-lg shadow-indigo-600/25 scale-[1.03]'
