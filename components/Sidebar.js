@@ -1,30 +1,28 @@
 'use client';
 
-import { useRouter, usePathname } from 'next/navigation';
-import { useEffect, useState } from 'react';
-import { JournalGlyph, TradesGlyph, BrokerGlyph, ProfileGlyph, PlaybookGlyph } from './AnimeIcons';
+import { useCallback, useEffect, useState } from 'react';
+import NavList, { Tip } from './nav/NavList';
+import { CollapseIcon } from './nav/NavIcons';
 
-const NAV_ITEMS = [
-  { key: 'journal', label: 'Journal', icon: JournalGlyph, path: '/journal' },
-  { key: 'trades', label: 'Trades', icon: TradesGlyph, path: '/trades' },
-  { key: 'strategies', label: 'Strategies', icon: PlaybookGlyph, path: '/strategies' },
-  { key: 'broker', label: 'Broker', icon: BrokerGlyph, path: '/broker' },
-  { key: 'profile', label: 'Profile', icon: ProfileGlyph, path: '/profile' },
-];
+const W_OPEN = 248;
+const W_RAIL = 76;
 
+// Desktop / tablet sidebar: a glass panel that collapses to an icon rail.
 export default function Sidebar() {
-  const router = useRouter();
-  const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
+  const [ready, setReady] = useState(false); // no width animation on first paint
 
   useEffect(() => {
     try {
       const saved = localStorage.getItem('tj_sidebar_collapsed');
-      if (saved) setCollapsed(saved === 'true');
+      if (saved !== null) setCollapsed(saved === 'true');
+      else if (window.innerWidth < 1100) setCollapsed(true); // start narrow on tablets
     } catch {}
+    const id = requestAnimationFrame(() => setReady(true));
+    return () => cancelAnimationFrame(id);
   }, []);
 
-  function toggle() {
+  const toggle = useCallback(() => {
     setCollapsed((prev) => {
       const next = !prev;
       try {
@@ -32,47 +30,74 @@ export default function Sidebar() {
       } catch {}
       return next;
     });
-  }
+  }, []);
+
+  // press [ to collapse or expand
+  useEffect(() => {
+    function onKey(e) {
+      if (e.key !== '[' || e.metaKey || e.ctrlKey || e.altKey) return;
+      const t = e.target;
+      if (t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) return;
+      toggle();
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [toggle]);
+
+  const width = collapsed ? W_RAIL : W_OPEN;
+  const slide = ready ? 'width 320ms cubic-bezier(.2,.8,.2,1)' : 'none';
 
   return (
-    <div
-      className={`hidden md:flex flex-col bg-black/30 backdrop-blur-xl border-r border-neutral-800/60 min-h-screen py-6 items-center gap-2 flex-shrink-0 transition-all duration-200 ${
-        collapsed ? 'w-16' : 'w-20'
-      }`}
-    >
-      <div className="mb-6">
-        <div className="w-10 h-10 rounded-xl bg-white/10 border border-white/10 backdrop-blur-md flex items-center justify-center text-neutral-100 font-bold text-sm">
-          E
-        </div>
-      </div>
-      {NAV_ITEMS.map((item) => {
-        const Icon = item.icon;
-        const isActive = pathname?.startsWith(item.path);
-        return (
-          <button
-            key={item.key}
-            onClick={() => router.push(item.path)}
-            title={item.label}
-            className={`group flex flex-col items-center gap-1 py-3 rounded-xl transition-all duration-200 ${
-              collapsed ? 'w-12' : 'w-16'
-            } ${isActive ? 'bg-white/10 text-neutral-100' : 'text-neutral-500 hover:text-neutral-200 hover:bg-white/5'}`}
-          >
-            <Icon
-              size={20}
-              className={`transition-transform duration-200 ${isActive ? 'scale-110' : 'group-hover:scale-125 group-hover:-translate-y-0.5'}`}
-            />
-            {!collapsed && <span className="text-[9px] font-medium">{item.label}</span>}
-          </button>
-        );
-      })}
+    <>
+      {/* takes up the room the fixed panel needs */}
+      <div className="hidden flex-shrink-0 md:block" style={{ width, transition: slide }} aria-hidden="true" />
 
-      <button
-        onClick={toggle}
-        className="mt-auto w-8 h-8 rounded-lg bg-white/5 hover:bg-white/10 text-neutral-500 hover:text-neutral-300 flex items-center justify-center transition-colors"
-        title={collapsed ? 'Expand' : 'Collapse'}
-      >
-        <span className={`inline-block transition-transform duration-200 ${collapsed ? 'rotate-180' : ''}`}>◀</span>
-      </button>
-    </div>
+      <aside className="fixed left-0 top-0 z-30 hidden h-[100dvh] flex-col md:flex" style={{ width, transition: slide }} aria-label="Main navigation">
+        <div className="absolute inset-0 overflow-hidden border-r border-white/10 bg-black/35 backdrop-blur-2xl">
+          <div className="pf-glow absolute -left-16 -top-24 h-56 w-56 rounded-full bg-indigo-500/25 blur-3xl" />
+          <div className="pf-glow pf-glow-b absolute -left-20 bottom-8 h-56 w-56 rounded-full bg-violet-500/15 blur-3xl" />
+          <div className="absolute inset-y-0 right-0 w-px bg-gradient-to-b from-transparent via-white/30 to-transparent" />
+        </div>
+
+        <div className="relative flex h-full flex-col py-5">
+          <div className="flex items-center gap-3 px-5">
+            <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl border border-white/15 bg-gradient-to-br from-indigo-500/40 to-violet-500/30 font-heading text-sm font-bold text-white shadow-lg shadow-indigo-500/20">
+              E
+            </div>
+            <div
+              className="min-w-0 overflow-hidden whitespace-nowrap font-heading text-sm font-semibold text-neutral-50 transition-opacity duration-200"
+              style={{ opacity: collapsed ? 0 : 1 }}
+            >
+              Trade Journal
+            </div>
+          </div>
+
+          <div className="mt-7">
+            <NavList expanded={!collapsed} variant="rail" />
+          </div>
+
+          <div className="mt-auto px-3">
+            <div className="group relative">
+              <button
+                type="button"
+                onClick={toggle}
+                aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                aria-pressed={collapsed}
+                className="flex w-full items-center gap-3 rounded-xl px-4 py-2.5 text-neutral-500 outline-none hover:bg-white/5 hover:text-neutral-200 focus-visible:ring-2 focus-visible:ring-indigo-400/60"
+              >
+                <CollapseIcon size={20} className={`flex-shrink-0 transition-transform duration-300 ease-bouncy ${collapsed ? 'rotate-180' : ''}`} />
+                <span
+                  className="overflow-hidden whitespace-nowrap text-sm font-medium transition-opacity duration-200"
+                  style={{ opacity: collapsed ? 0 : 1, width: collapsed ? 0 : 'auto' }}
+                >
+                  Collapse
+                </span>
+              </button>
+              {collapsed && <Tip>Expand sidebar</Tip>}
+            </div>
+          </div>
+        </div>
+      </aside>
+    </>
   );
 }
